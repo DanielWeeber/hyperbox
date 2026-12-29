@@ -165,7 +165,7 @@ Window {
                     // It answers your own message on its way when that is the newest, as the main
                     // window's bar does, and waits while a reply has not settled.
                     readonly property var answered: {
-                        const newest = pane.stack.items[pane.stack.items.length - 1]
+                        const newest = pane.stack.newestItem
                         const own = newest?.kind === "outgoing" ? pane.stack.messageOf(root.compose.sends.replyTarget(win.threadId)) : null
                         return own ?? root.newestSent
                     }
@@ -205,7 +205,7 @@ Window {
                 function onOutgoingCardAdded(outbox, card) {
                     // A quick send is already on its way when its card shows.
                     const launching = ["submitting", "pending", "sending"].includes(root.compose.sends.recordOf(outbox)?.shown)
-                    if (!launching || !pane.flickable.atYEnd) return
+                    if (!launching || !(pane.stack.newestFirst ? pane.flickable.atYBeginning : pane.flickable.atYEnd)) return
                     pane.launched = card
                     pane.follow()
                 }

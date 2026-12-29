@@ -1128,6 +1128,21 @@ Item {
             title: qsTr("Messages")
             SettingCard {
                 SettingRow {
+                    title: qsTr("Message order")
+                    description: qsTr("Which message of a thread is at the top.")
+                    Segmented {
+                        objectName: "messageOrderControl"
+                        Layout.preferredWidth: Theme.px(240)
+                        label: qsTr("Message order")
+                        options: [
+                            { value: "oldest", label: qsTr("Oldest first") },
+                            { value: "newest", label: qsTr("Newest first") }
+                        ]
+                        value: root.appearance.messageOrder ?? "oldest"
+                        onActivated: v => root.appearance.messageOrder = v
+                    }
+                }
+                SettingRow {
                     title: qsTr("Match HTML mail to the theme")
                     description: qsTr("Formatted mail uses theme colors.")
                     Switch {

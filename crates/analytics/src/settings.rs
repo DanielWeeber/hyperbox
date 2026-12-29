@@ -74,6 +74,7 @@ settings! {
     DimReadThreads = "dim_read_threads": Bool,
     RelativeTimestamps = "relative_timestamps": Bool,
     MatchHtmlMail = "match_html_mail": Bool,
+    MessageOrder = "message_order": Choice(&["oldest", "newest"]),
     ListViews = "list_views": Count,
     // Compose
     PlainText = "plain_text": Bool,

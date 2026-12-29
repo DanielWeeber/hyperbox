@@ -42,6 +42,8 @@ AppFrame {
     signal previewsRequested(bool on)
     readonly property alias listOptions: listOptions
     property bool matchHtmlMail: true
+    // The messages of a thread show the newest at the top (Settings › Appearance, Message order).
+    property bool newestFirst: false
     // Settings › Compose › Default reply: R and the main reply buttons reply to all.
     property bool defaultReplyAll: false
     // Settings › General › Mark as read: open | seconds | manual.
@@ -2706,7 +2708,7 @@ AppFrame {
             // newest message that is no draft. It names who the reply goes to: the sender, or the
             // first recipient of your own message.
             readonly property var replyTargetView: {
-                const newest = messageStack.items[messageStack.items.length - 1]
+                const newest = messageStack.newestItem
                 const own = newest?.kind === "outgoing" ? messageStack.messageOf(compose.sends.replyTarget(root.currentThread)) : null
                 return own ?? root.newestSent
             }

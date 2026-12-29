@@ -162,6 +162,8 @@ Window {
         property string sidebarCounts: "new"
         property bool relativeTimestamps: true
         property bool matchHtmlMail: true
+        // The order of a thread's messages: oldest | newest (at the top).
+        property string messageOrder: "oldest"
         // system (the desktop's setting) | full | reduced
         property string motion: "system"
         // The app draws in the title bar's place, and the window buttons sit in the rail (macOS)
@@ -1024,6 +1026,7 @@ Window {
                 dimReadThreads: appearanceSettings.dimReadThreads
                 countUnread: appearanceSettings.sidebarCounts === "unread"
                 matchHtmlMail: appearanceSettings.matchHtmlMail
+                newestFirst: appearanceSettings.messageOrder === "newest"
                 defaultReplyAll: composeSettings.defaultReply === "replyAll"
                 markRead: readingSettings.markRead
                 searchOnServer: advancedSettings.searchOnServer

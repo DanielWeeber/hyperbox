@@ -78,6 +78,7 @@ QtObject {
         s.dim_read_threads = flag(appearance, "dimReadThreads", true)
         s.relative_timestamps = flag(appearance, "relativeTimestamps", true)
         s.match_html_mail = flag(appearance, "matchHtmlMail", true)
+        s.message_order = text(appearance, "messageOrder", "oldest")
         s.list_views = size(jsonOf(viewOptions, "views", {}))
         // Compose
         s.plain_text = flag(compose, "plainText", false)

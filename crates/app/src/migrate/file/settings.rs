@@ -68,6 +68,7 @@ pub const KEYS: &[(&str, Kind)] = &[
     ("appearance/sidebarCounts", Choice(&["new", "unread"])),
     ("appearance/relativeTimestamps", Bool),
     ("appearance/matchHtmlMail", Bool),
+    ("appearance/messageOrder", Choice(&["oldest", "newest"])),
     ("appearance/motion", Choice(&["system", "full", "reduced"])),
     ("appearance/hideTitleBar", Bool),
     ("appearance/smoothScrolling", Bool),

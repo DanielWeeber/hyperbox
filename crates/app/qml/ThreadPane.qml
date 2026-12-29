@@ -22,7 +22,7 @@ ReaderPane {
     // The skeleton or the "could not load" banner was on screen for this thread.
     readonly property alias loadSeen: loadStatus.seen
 
-    // New mail in the thread you read adds its card at the end; the reader does not move to it
+    // New mail in the thread you read adds its card (at the end, or at the top with the newest first); the reader does not move to it
     // (ThreadFold README "The rule is frozen while the thread is open"). The owner calls this as
     // its messages change, before the bindings here follow.
     function observe(id, messages) {
@@ -100,6 +100,9 @@ ReaderPane {
         id: stack
         Layout.fillWidth: true
         matchHtmlMail: root.shell.matchHtmlMail
+        newestFirst: root.shell.newestFirst
+        // The other order shows the thread as if it opened now.
+        onNewestFirstChanged: root.follow()
         replyAllFirst: root.shell.defaultReplyAll
         preparedPages: root.shell.preparedPages
         gravatar: root.shell.gravatar

@@ -137,6 +137,15 @@ pub const KEYS: &[Key] = &[
         about: "Formatted mail uses the theme's colors.",
     },
     Key {
+        name: "message_order",
+        needs: Action::Appearance,
+        category: "appearance",
+        stored: "messageOrder",
+        kind: Kind::Choice(&[("oldest", "oldest"), ("newest", "newest")]),
+        default: r#""oldest""#,
+        about: "The message at the top of a thread: the oldest or the newest.",
+    },
+    Key {
         name: "density",
         needs: Action::Compose,
         category: "appearance",

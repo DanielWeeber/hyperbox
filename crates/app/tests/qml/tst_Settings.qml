@@ -185,6 +185,12 @@ Item {
               } },
             { what: "read dimming turns back on", until: () => test.shell.listPane.listView.itemAtIndex(0).dimReadThreads,
               then: () => {
+                  const order = test.named("messageOrderControl")
+                  check(order && order.value === "oldest" && !test.shell.newestFirst, "the oldest message is first by default")
+                  test.settings.appearance.messageOrder = "newest"
+                  check(order.value === "newest" && test.shell.newestFirst && test.shell.messageStack.newestFirst, "the newest first reaches the reader")
+                  test.settings.appearance.messageOrder = "oldest"
+                  check(!test.shell.messageStack.newestFirst, "the oldest first again")
                   const stamp = test.named("relativeTimestampsSwitch")
                   check(stamp && stamp.checked && Format.relativeTimestamps, "relative timestamps default on")
                   test.click(stamp)

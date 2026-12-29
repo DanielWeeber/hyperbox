@@ -39,6 +39,13 @@ ColumnLayout {
     signal sendEditRequested(real outbox)
     signal accountRequested(real account)
     onOutgoingChanged: rebuild()
+    // The order of the cards: oldest first, or the newest at the top (Settings › Appearance,
+    // Message order). `messages` and the fold plan keep the thread's order.
+    property bool newestFirst: false
+    onNewestFirstChanged: {
+        cards.clear()
+        rebuild()
+    }
     function outgoingCard(outbox) { return outgoingCards.find(card => card.outbox === outbox) ?? null }
     // The outgoing card that stands for message `id`: its pending id, or its copy's id once the
     // copy synced.
@@ -164,7 +171,7 @@ ColumnLayout {
             if (item.messageStackCard === true) return item.messageId
             if (item.outgoingCard === true) return item.target
         }
-        const newest = items.length ? items[items.length - 1] : null
+        const newest = newestItem
         if (newest?.kind === "outgoing") return outgoingOf(newest.messageId)?.target ?? newest.messageId
         return messages.length ? messages[messages.length - 1].id : -1
     }
@@ -650,12 +657,12 @@ ColumnLayout {
     readonly property var planUnread: new Set(plan?.unread ?? [])
     readonly property var planRows: new Set(plan?.rows ?? [])
     onPlanChanged: rebuild()
-    // The stack, in thread order: { kind: "message" | "fold", key, messageId, foldIds }. Null while
-    // the plan and the messages do not match yet (one changes before the other).
+    // The stack, in the order it shows: { kind: "message" | "fold", key, messageId, foldIds }. Null
+    // while the plan and the messages do not match yet (one changes before the other).
     function stackItems() {
         if (!messages.length) return []
         const message = id => ({ kind: "message", key: "m" + id, messageId: id, foldIds: "" })
-        if (!history) return withOutgoing(messages.map(m => message(m.id)))
+        if (!history) return ordered(withOutgoing(messages.map(m => message(m.id))))
         if (!plan) return null
         const planned = new Set()
         const items = plan.items.map(item => {
@@ -668,10 +675,11 @@ ColumnLayout {
                      messageId: -1, foldIds: JSON.stringify(item.ids) }
         })
         if (planned.size !== messages.length || messages.some(m => !planned.has(m.id))) return null
-        return withOutgoing(items)
+        return ordered(withOutgoing(items))
     }
-    // Each outgoing card after the items older than it (`at`: when it left, ms), before any newer
-    // message.
+    function ordered(stacked) { return newestFirst ? stacked.reverse() : stacked }
+    // `stacked` is oldest first. Each outgoing card after the items older than it (`at`: when it
+    // left, ms), before any newer message.
     function withOutgoing(stacked) {
         const out = stacked.slice()
         for (const o of outgoing.slice().sort((a, b) => a.at - b.at)) {
@@ -683,44 +691,60 @@ ColumnLayout {
     }
     // The newest item that is a message of the thread, not your own on its way: the reader's anchor.
     function newestOf() {
-        for (let i = cards.count - 1; i >= 0; i--)
+        for (let n = 0; n < cards.count; n++) {
+            const i = newestFirst ? n : cards.count - 1 - n
             if (cards.get(i).kind !== "outgoing") return cardItems.itemAt(i)
+        }
         return null
     }
     property var items: []
-    // The stack is items[firstCard…]: a new thread makes its newest cards in the first frame and
-    // the older ones above them over the next frames (the pane follows the newest card, so
-    // nothing on the screen moves). Made all at once, 29 cards took 70 ms on real mail. One
-    // collapsed card takes about 1.8 ms (release, real mail): 6 per frame gave 12 frames over
-    // 16.7 ms on a thread of 100 unread messages, 1 per frame doubled the time to make them all,
-    // 3 per frame gave 20% more time in long frames on J/K. A reload (read, starred) keeps the
-    // cards and only updates their data, so open cards keep their page.
+    // The newest item, your own message on its way too.
+    property var newestItem: null
+    // The stack is items[firstCard … lastCard): a new thread makes its newest cards in the first
+    // frame and the older ones above them over the next frames (the pane follows the newest card,
+    // so nothing on the screen moves); with the newest first, the older ones come below. Made all
+    // at once, 29 cards took 70 ms on real mail. One collapsed card takes about 1.8 ms (release,
+    // real mail): 6 per frame gave 12 frames over 16.7 ms on a thread of 100 unread messages, 1 per
+    // frame doubled the time to make them all, 3 per frame gave 20% more time in long frames on
+    // J/K. A reload (read, starred) keeps the cards and only updates their data, so open cards keep
+    // their page.
     function rebuild() {
         const next = stackItems()
         if (next === null) return
         items = next
+        newestItem = next[newestFirst ? 0 : next.length - 1] ?? null
         const index = new Map(items.map((item, i) => [item.key, i]))
         const keys = Array.from({ length: cards.count }, (_, i) => cards.get(i).key)
         if (!keys.some(key => index.has(key))) {
             cards.clear()
-            firstCard = Math.max(0, items.length - firstFrameCards)
+            firstCard = newestFirst ? 0 : Math.max(0, items.length - firstFrameCards)
+            lastCard = newestFirst ? Math.min(items.length, firstFrameCards) : items.length
         } else {
             // The same thread changed (a message came, went, or joined a fold): only the cards
             // that changed go or come, so open cards keep their page and the pane keeps its
             // place (it holds a card).
             for (let i = keys.length - 1; i >= 0; i--) if (!index.has(keys[i])) cards.remove(i)
-            firstCard = index.get(cards.get(0).key)
+            firstCard = newestFirst ? 0 : index.get(cards.get(0).key)
+            lastCard = newestFirst ? index.get(cards.get(cards.count - 1).key) + 1 : items.length
         }
-        for (let i = firstCard; i < items.length; i++)
+        for (let i = firstCard; i < lastCard; i++)
             if (i - firstCard >= cards.count || cards.get(i - firstCard).key !== items[i].key) cards.insert(i - firstCard, items[i])
         newestCard = newestOf()
-        olderCards.running = firstCard > 0
+        olderCards.running = firstCard > 0 || lastCard < items.length
     }
     property int firstCard: 0
+    property int lastCard: 0
     readonly property int firstFrameCards: 12
     FrameAnimation {
         id: olderCards
         onTriggered: {
+            if (root.newestFirst) {
+                const to = Math.min(root.items.length, root.lastCard + 2)
+                for (let i = root.lastCard; i < to; i++) cards.append(root.items[i])
+                root.lastCard = to
+                running = to < root.items.length
+                return
+            }
             const from = Math.max(0, root.firstCard - 2)
             for (let i = root.firstCard - 1; i >= from; i--) cards.insert(0, root.items[i])
             root.firstCard = from
@@ -838,7 +862,7 @@ ColumnLayout {
                 root.outgoingCardAdded(item.outbox, item)
                 return
             }
-            if (index === cards.count - 1 || root.newestOf() === item) root.newestCard = item
+            if (index === (root.newestFirst ? 0 : cards.count - 1) || root.newestOf() === item) root.newestCard = item
         }
         onItemRemoved: (index, item) => {
             if (item === root.newestCard) root.newestCard = null
@@ -1129,7 +1153,9 @@ ColumnLayout {
     // A fold (ThreadFold README): the fold row over its place in the stack, and under it the
     // block of rows each step showed, the newest step first. A step's block grows from height 0
     // directly under the fold and fades in, as one block, and the cards below move down with it.
-    // Nothing above the fold moves: its top is the scroll anchor. The step that empties the fold
+    // Nothing above the fold moves: its top is the scroll anchor. With the newest first, the rows
+    // take the fold's place and the fold moves down below them, so the next step's older rows
+    // follow. The step that empties the fold
     // starts its block at the fold's height, so its first row takes the fold's place while the
     // fold crossfades into it.
     Component {
@@ -1159,7 +1185,7 @@ ColumnLayout {
             onHiddenChanged: describe()
             // What the fold and the rows that show in the reader have at their end (ReaderPane.places).
             function trails() {
-                const list = fold.visible ? fold.trails() : []
+                const list = fold.visible ? fold.trails().map(t => ({ item: t.item, x: t.x, y: fold.y + t.y, height: t.height })) : []
                 for (let i = 0; i < blockItems.count; i++) {
                     const block = blockItems.itemAt(i)
                     for (const row of block.shownRows()) {
@@ -1211,22 +1237,23 @@ ColumnLayout {
                 const f = root.flickable
                 // A fold out of view (focus left on it, then a scroll) comes into view first: the
                 // step shows where the person can see it.
-                const at = () => f ? group.mapToItem(f.contentItem, 0, 0).y - f.contentY : 0
+                const at = () => f ? fold.mapToItem(f.contentItem, 0, 0).y - f.contentY : 0
                 if (f && (at() + fold.height < 0 || at() > f.height)) root.revealItem(fold)
                 // The fold's top on screen, before anything moves.
                 const top = at()
                 root.unfolded(group)
                 root.history?.unfold(ids.slice(first, hidden))
                 shown += count
-                blocks.insert(0, { first: first, count: count, last: last, from: last ? fold.height : 0, animate: !instant })
-                const block = blockItems.itemAt(0)
+                const place = root.newestFirst ? blocks.count : 0
+                blocks.insert(place, { first: first, count: count, last: last, from: last ? fold.height : 0, animate: !instant })
+                const block = blockItems.itemAt(place)
                 // A step during the last one's motion: only the new block scrolls the reader.
-                for (let i = 1; i < blockItems.count; i++) blockItems.itemAt(i).scrollBy = 0
+                for (let i = 0; i < blockItems.count; i++) if (i !== place) blockItems.itemAt(i).scrollBy = 0
                 // One exception to the anchor: a fold in the reader's bottom 64 px scrolls only so far
                 // that the first new row shows, in the same motion.
                 let scrollBy = 0
                 if (f && top > f.height - 64)
-                    scrollBy = Math.max(0, (last ? top : top + fold.height + 6) + block.rowHeight - f.height)
+                    scrollBy = Math.max(0, (last || root.newestFirst ? top : top + fold.height + 6) + block.rowHeight - f.height)
                 block.start(scrollBy, last && focused && keyboard)
                 if (last) {
                     guard.restart()
@@ -1240,7 +1267,9 @@ ColumnLayout {
 
             ThreadFold {
                 id: fold
-                anchors { left: parent.left; right: parent.right; top: parent.top }
+                anchors { left: parent.left; right: parent.right }
+                // Below the rows with the newest first; over the last block while it hands over.
+                y: !root.newestFirst ? 0 : group.hidden > 0 ? foldPlace.y : blockItems.itemAt(blockItems.count - 1)?.y ?? 0
                 z: 1
                 visible: group.hidden > 0 || opacity > 0
                 enabled: group.hidden > 0
@@ -1284,12 +1313,18 @@ ColumnLayout {
                 Item {
                     Layout.fillWidth: true
                     implicitHeight: fold.implicitHeight
-                    visible: group.hidden > 0
+                    visible: group.hidden > 0 && !root.newestFirst
                 }
                 Repeater {
                     id: blockItems
                     model: blocks
                     delegate: foldBlock
+                }
+                Item {
+                    id: foldPlace
+                    Layout.fillWidth: true
+                    implicitHeight: fold.implicitHeight
+                    visible: group.hidden > 0 && root.newestFirst
                 }
             }
 
@@ -1300,12 +1335,13 @@ ColumnLayout {
 
                     required property int first
                     required property int count
-                    // This step emptied the fold: no gap above, the first row in the fold's place.
+                    // This step emptied the fold: no gap to it, the first row in the fold's place.
                     required property bool last
                     // The height it starts from: the fold's, when it takes the fold's place.
                     required property real from
                     required property bool animate
                     readonly property int pad: last ? 0 : 6
+                    readonly property int topPad: root.newestFirst ? 0 : pad
                     // The motion, 0 … 1: the height grows with it, so one eased value drives the
                     // block, the cards below it and the reader's scroll.
                     property real progress: 1
@@ -1322,7 +1358,7 @@ ColumnLayout {
 
                     function make(n) {
                         const end = Math.min(count, rowModel.count + n)
-                        for (let i = rowModel.count; i < end; i++) rowModel.append({ messageId: group.ids[first + i] })
+                        for (let i = rowModel.count; i < end; i++) rowModel.append({ messageId: group.ids[root.newestFirst ? first + count - 1 - i : first + i] })
                     }
                     // The row at `y` of the block, or the first one below it.
                     function rowAt(y) {
@@ -1364,7 +1400,7 @@ ColumnLayout {
                     // frames (Show all on 300 messages). Each is a collapsed card of the same height.
                     Component.onCompleted: {
                         const f = root.flickable
-                        make(f ? Math.max(1, Math.ceil((f.height - Math.max(0, group.mapToItem(f, 0, 0).y)) / 65) + 1) : count)
+                        make(f ? Math.max(1, Math.ceil((f.height - Math.max(0, fold.mapToItem(f, 0, 0).y)) / 65) + 1) : count)
                         if (rowModel.count < count) {
                             planned = count * rowHeight + (count - 1) * rows.spacing
                             making.running = true
@@ -1462,7 +1498,7 @@ ColumnLayout {
                         opacity: block.last ? block.fade : 1
                         ColumnLayout {
                             id: rows
-                            anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 8; rightMargin: 8; topMargin: 8 + block.pad }
+                            anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 8; rightMargin: 8; topMargin: 8 + block.topPad }
                             spacing: 6
                             readonly property bool foldRows: true
                             // While a step's block grows, a row comes in as it gets fully inside
@@ -1472,7 +1508,7 @@ ColumnLayout {
                             readonly property bool growing: block.progress < 1 && !block.last
                             readonly property int staggered: 4
                             function reveal(index, y, height) {
-                                const inside = Math.max(0, Math.min(1, (block.height - block.pad - y) / Math.max(1, height)))
+                                const inside = Math.max(0, Math.min(1, (block.height - block.topPad - y) / Math.max(1, height)))
                                 const lead = Math.min(index, staggered) * Theme.duration.staggerEnter
                                 const span = Theme.duration.slow - staggered * Theme.duration.staggerEnter
                                 const turn = Math.max(0, Math.min(1, (block.fade * Theme.duration.slow - lead) / span))

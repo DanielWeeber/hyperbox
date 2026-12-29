@@ -28,6 +28,7 @@
     "dim_read_threads": "bool",
     "relative_timestamps": "bool",
     "match_html_mail": "bool",
+    "message_order": ["oldest", "newest"],
     "list_views": "count",
     "plain_text": "bool",
     "undo_send": "count",

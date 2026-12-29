@@ -105,7 +105,7 @@ Item {
         hold(s, true)
         freeze(s, { edge: "", carried: true })
         placeReader()
-        s.glide = s.atEnd ? Math.max(0, endOfPage() - pane.flickable.contentY) : 0
+        s.glide = s.atEnd ? toEnd() : 0
         const layer = toast.contentLayer
         takeStill(leaving, layer, Qt.rect(0, 0, layer.width, layer.height), s)
         s.part = cardPart(card, s.glide)
@@ -358,7 +358,7 @@ Item {
     function riseGo(s) {
         const card = alive(s)
         if (!card || !s.toast.visible) return jump(s)
-        if (s.glide > 0.5) {
+        if (Math.abs(s.glide) > 0.5) {
             pane.flickable.contentY += s.glide
             s.scrolled = true
         }
@@ -374,7 +374,7 @@ Item {
             outgoingSize: Qt.size(pill.width, pill.height), outgoingPlace: "topLeft",
             incoming: veilOf(card).content, incomingSize: Qt.size(s.part.width, s.part.height)
         })
-        if (s.glide > 0.5) {
+        if (Math.abs(s.glide) > 0.5) {
             s.glided = true
             pane.glide(s.glide, Theme.spring.shell.curve, duration(Theme.spring.shell))
         }
@@ -412,13 +412,13 @@ Item {
         const card = alive(s)
         if (!card) return jump(s)
         const f = pane.flickable
-        const glide = s.atEnd ? endOfPage() - f.contentY : 0
-        if (glide > 0.5) {
+        const glide = s.atEnd ? toEnd() : 0
+        if (Math.abs(glide) > 0.5) {
             f.contentY += glide
             s.scrolled = true
         }
         shellLoader.item.to = landing(card, s.answered)
-        if (glide > 0.5) {
+        if (Math.abs(glide) > 0.5) {
             s.glided = true
             pane.glide(glide, Theme.spring.shell.curve, duration(Theme.spring.shell))
         }
@@ -426,11 +426,12 @@ Item {
     }
     // Where `card` lands, in the reader layer: below the card the box left, whose height closes
     // on its own spring (shorter than the shell's) as the shell flies. The page keeps its end, or
-    // its place where the page stays long enough.
+    // its place where the page stays long enough. A card above the one the box left (the newest
+    // first) does not move with it.
     function landing(card, answered) {
         const to = card.card.mapToItem(reader, 0, 0, card.card.width, card.card.height)
         const shrink = answered?.finalHeight !== undefined ? Math.max(0, answered.height - answered.finalHeight) : 0
-        if (shrink < 0.5) return to
+        if (shrink < 0.5 || newestFirst) return to
         const f = pane.flickable
         const end = Math.max(f.originY, f.originY + f.contentHeight - shrink - f.height)
         return Qt.rect(to.x, to.y - shrink + Math.max(0, f.contentY - end), to.width, to.height)
@@ -539,8 +540,8 @@ Item {
             return afterLayout(s, () => restateMeasure(s))
         // Also for a banner that had its place before the step's start: the page has grown, but not
         // since `height`.
-        const glide = endOfPage() - f.contentY
-        if (glide > 0.5) {
+        const glide = toEnd()
+        if (Math.abs(glide) > 0.5) {
             f.contentY += glide
             if (moving()) {
                 s.glided = true
@@ -718,9 +719,17 @@ Item {
         reader.width = r.width
         reader.height = r.height
     }
+    readonly property bool newestFirst: pane?.stack?.newestFirst === true
+    // Where a new message comes in: the page's end, or its top with the newest first.
     function endOfPage() {
         const f = pane.flickable
+        if (newestFirst) return f.originY
         return Math.max(f.originY, f.originY + f.contentHeight - f.height)
+    }
+    // The way there: down, or up with the newest first.
+    function toEnd() {
+        const by = endOfPage() - pane.flickable.contentY
+        return newestFirst ? Math.min(0, by) : Math.max(0, by)
     }
     // The part of `item` inside the reader's viewport, in the reader layer.
     function visiblePart(item) {

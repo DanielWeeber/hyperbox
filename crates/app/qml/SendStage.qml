@@ -400,7 +400,7 @@ Item {
         if (launching && cardPath(r)) {
             p.jump = false
             pane.stay()
-            p.atEnd = pane.flickable.atYEnd
+            p.atEnd = atNewest()
             cards.adopt(r, card)
             return
         }
@@ -730,6 +730,8 @@ Item {
             if (item.foldReply !== undefined) return item
         return null
     }
+    // The reader is where a new message comes in: the page's end, or its top with the newest first.
+    function atNewest() { return stack.newestFirst ? pane.flickable.atYBeginning : pane.flickable.atYEnd }
     // Content follows the card down the page: its height moves, and that content with it.
     function below(card) {
         const bottom = card.mapToItem(stack, 0, card.height).y
@@ -1085,7 +1087,7 @@ Item {
                 if (!p) continue
                 const target = stage.tracker.target(r)
                 if (p.card && !p.step && r.presented === "card" && (target === "failed") !== (stage.shownOf(r) === "failed"))
-                    p.atEnd = stage.pane.flickable.atYEnd
+                    p.atEnd = stage.atNewest()
             }
             stage.countdown()
             stage.soon()
